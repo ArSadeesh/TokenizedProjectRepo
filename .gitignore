@@ -1,0 +1,14 @@
+# Recorded data never goes in the repo.
+data/
+
+# Secrets
+.env
+*.pem
+*.key
+
+# Python
+__pycache__/
+*.pyc
+*.egg-info/
+.venv/
+.pytest_cache/
