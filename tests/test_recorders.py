@@ -3,6 +3,7 @@ import base64
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import padding, rsa
 
+from gap.recorders.deribit import channels_for
 from gap.recorders.kalshi_auth import auth_headers, sign
 
 
@@ -15,3 +16,9 @@ def test_signature_verifies_and_ignores_the_query_string():
         hashes.SHA256())
     h = auth_headers("abc", key, "GET", "/trade-api/ws/v2", timestamp_ms=1)
     assert set(h) == {"KALSHI-ACCESS-KEY", "KALSHI-ACCESS-SIGNATURE", "KALSHI-ACCESS-TIMESTAMP"}
+
+
+def test_deribit_channels():
+    ch = channels_for(["BTC-16OCT26-100000-C"])
+    assert "book.BTC-16OCT26-100000-C.none.10.100ms" in ch
+    assert "deribit_price_index.btc_usd" in ch

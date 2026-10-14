@@ -19,3 +19,5 @@ WINDOW_MINUTES = 60      # Kalshi lists the contract one hour before it closes
 TWAP_MINUTES = 30        # Deribit settles on a 07:30-08:00 UTC average
 
 DATA_DIR = Path(os.environ.get("GAP_DATA_DIR", "data"))
+
+SETTLES = ("btc", "usdc")   # Deribit's Bitcoin-settled and USDC-settled options
