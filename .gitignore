@@ -1,5 +1,10 @@
 # Recorded data never goes in the repo.
 data/
+logs/
+*.jsonl
+*.jsonl.gz
+*.gz
+*.parquet
 
 # Secrets
 .env
