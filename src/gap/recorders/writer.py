@@ -1,5 +1,5 @@
-"""Gzip JSONL files: one line per message, exactly as received, with our
-own receive time in milliseconds."""
+"""Append-only gzip JSONL files: one line per message, exactly as received,
+with our own receive time in milliseconds."""
 
 from __future__ import annotations
 
@@ -19,11 +19,13 @@ def raw_path(venue: str, day: date, stream: str, root: Path | None = None) -> Pa
 
 
 class JsonlWriter:
+    """Each reopen appends a new gzip member, so a restarted recorder
+    never overwrites what it already saved."""
 
     def __init__(self, path: Path, flush_every: int = 500):
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        self._f = gzip.open(self.path, "wt", encoding="utf-8")
+        self._f = gzip.open(self.path, "at", encoding="utf-8")
         self._n = 0
         self._flush_every = flush_every
 
@@ -50,8 +52,13 @@ class JsonlWriter:
 
 
 def read_jsonl(path: Path) -> Iterator[dict]:
-    """Yield {'recv_ms': ..., 'msg': ...} records."""
+    """Yield {'recv_ms': ..., 'msg': ...} records. Skips a torn last line."""
     with gzip.open(path, "rt", encoding="utf-8") as f:
         for line in f:
-            if line.strip():
+            line = line.strip()
+            if not line:
+                continue
+            try:
                 yield json.loads(line)
+            except json.JSONDecodeError:
+                continue

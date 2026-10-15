@@ -1,10 +1,12 @@
 import base64
+import gzip
 
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import padding, rsa
 
 from gap.recorders.deribit import channels_for
 from gap.recorders.kalshi_auth import auth_headers, sign
+from gap.recorders.writer import JsonlWriter, raw_path, read_jsonl
 
 
 def test_signature_verifies_and_ignores_the_query_string():
@@ -16,6 +18,18 @@ def test_signature_verifies_and_ignores_the_query_string():
         hashes.SHA256())
     h = auth_headers("abc", key, "GET", "/trade-api/ws/v2", timestamp_ms=1)
     assert set(h) == {"KALSHI-ACCESS-KEY", "KALSHI-ACCESS-SIGNATURE", "KALSHI-ACCESS-TIMESTAMP"}
+
+
+def test_writer_appends_and_reader_skips_a_torn_line(tmp_path):
+    from datetime import date
+    path = raw_path("kalshi", date(2026, 10, 16), "book", tmp_path)
+    with JsonlWriter(path) as w:
+        w.write({"a": 1}, recv_ms=1)
+    with JsonlWriter(path) as w:           # a restarted recorder appends
+        w.write({"a": 2}, recv_ms=2)
+    with gzip.open(path, "at") as f:       # killed mid-line
+        f.write('{"recv_ms": 3, "msg": {"a"')
+    assert [r["msg"]["a"] for r in read_jsonl(path)] == [1, 2]
 
 
 def test_deribit_channels():
