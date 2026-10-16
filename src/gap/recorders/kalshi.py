@@ -5,15 +5,19 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 from datetime import date, datetime
 
 import requests
 from websockets.asyncio.client import connect
+from websockets.exceptions import WebSocketException
 
 from ..config import KALSHI_API, KALSHI_SERIES, KALSHI_WS, KALSHI_WS_PATH
 from ..timeutil import UTC, expiry, now_ms, to_ms
 from .kalshi_auth import auth_headers
 from .writer import JsonlWriter
+
+log = logging.getLogger(__name__)
 
 
 def list_markets(day: date, status: str | None = None, session: requests.Session | None = None) -> list[dict]:
@@ -48,17 +52,30 @@ def markets_for_day(markets: list[dict], day: date) -> list[dict]:
 
 async def record(tickers: list[str], end: datetime, writer: JsonlWriter, key_id: str, key,
                  url: str = KALSHI_WS) -> None:
-    """Stream until `end`."""
+    """Stream until `end`, reconnecting with backoff if the socket drops.
+    Kalshi sends a fresh snapshot after every subscribe, so a reconnect
+    simply restarts the book."""
     end_ms = to_ms(end.astimezone(UTC))
-    headers = auth_headers(key_id, key, "GET", KALSHI_WS_PATH)
-    async with connect(url, additional_headers=headers, max_size=2**24) as ws:
-        await ws.send(json.dumps({"id": 1, "cmd": "subscribe",
-                                  "params": {"channels": ["orderbook_delta", "trade"],
-                                             "market_tickers": tickers}}))
-        while now_ms() < end_ms:
-            timeout = max(0.1, (end_ms - now_ms()) / 1000)
-            try:
-                raw = await asyncio.wait_for(ws.recv(), timeout=timeout)
-            except asyncio.TimeoutError:
-                break
-            writer.write(json.loads(raw))
+    backoff = 1.0
+    msg_id = 1
+    while now_ms() < end_ms:
+        try:
+            headers = auth_headers(key_id, key, "GET", KALSHI_WS_PATH)
+            async with connect(url, additional_headers=headers, ping_interval=10, max_size=2**24) as ws:
+                await ws.send(json.dumps({"id": msg_id, "cmd": "subscribe",
+                                          "params": {"channels": ["orderbook_delta", "trade"],
+                                                     "market_tickers": tickers}}))
+                msg_id += 1
+                backoff = 1.0
+                while now_ms() < end_ms:
+                    timeout = max(0.1, (end_ms - now_ms()) / 1000)
+                    try:
+                        raw = await asyncio.wait_for(ws.recv(), timeout=timeout)
+                    except asyncio.TimeoutError:
+                        break
+                    writer.write(json.loads(raw))
+        except (OSError, WebSocketException, asyncio.TimeoutError) as exc:
+            log.warning("kalshi socket dropped: %s; retrying in %.0fs", exc, backoff)
+            writer.write({"type": "recorder_reconnect", "error": str(exc)})
+            await asyncio.sleep(backoff)
+            backoff = min(backoff * 2, 30.0)

@@ -6,14 +6,18 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 from datetime import date, datetime
 
 import requests
 from websockets.asyncio.client import connect
+from websockets.exceptions import WebSocketException
 
 from ..config import DERIBIT_API, DERIBIT_INDEX, DERIBIT_WS
 from ..timeutil import UTC, expiry, now_ms, to_ms
 from .writer import JsonlWriter
+
+log = logging.getLogger(__name__)
 
 
 def instruments_for_day(day: date, settle: str = "btc", session: requests.Session | None = None) -> list[dict]:
@@ -37,15 +41,38 @@ def channels_for(instruments: list[str]) -> list[str]:
 
 
 async def record(instruments: list[str], end: datetime, writer: JsonlWriter, url: str = DERIBIT_WS) -> None:
-    """Stream until `end`."""
+    """Stream until `end`. Deribit drops idle connections, so we turn on its
+    heartbeat and answer every test_request."""
     end_ms = to_ms(end.astimezone(UTC))
-    async with connect(url, max_size=2**24) as ws:
-        await ws.send(json.dumps({"jsonrpc": "2.0", "id": 1, "method": "public/subscribe",
-                                  "params": {"channels": channels_for(instruments)}}))
-        while now_ms() < end_ms:
-            timeout = max(0.1, (end_ms - now_ms()) / 1000)
-            try:
-                raw = await asyncio.wait_for(ws.recv(), timeout=timeout)
-            except asyncio.TimeoutError:
-                break
-            writer.write(json.loads(raw))
+    channels = channels_for(instruments)
+    backoff = 1.0
+    msg_id = 1
+    while now_ms() < end_ms:
+        try:
+            async with connect(url, ping_interval=None, max_size=2**24) as ws:
+                await ws.send(json.dumps({"jsonrpc": "2.0", "id": msg_id, "method": "public/set_heartbeat",
+                                          "params": {"interval": 10}}))
+                msg_id += 1
+                await ws.send(json.dumps({"jsonrpc": "2.0", "id": msg_id, "method": "public/subscribe",
+                                          "params": {"channels": channels}}))
+                msg_id += 1
+                backoff = 1.0
+                while now_ms() < end_ms:
+                    timeout = max(0.1, (end_ms - now_ms()) / 1000)
+                    try:
+                        raw = await asyncio.wait_for(ws.recv(), timeout=timeout)
+                    except asyncio.TimeoutError:
+                        break
+                    msg = json.loads(raw)
+                    if msg.get("method") == "heartbeat":
+                        if msg.get("params", {}).get("type") == "test_request":
+                            await ws.send(json.dumps({"jsonrpc": "2.0", "id": msg_id, "method": "public/test",
+                                                      "params": {}}))
+                            msg_id += 1
+                        continue
+                    writer.write(msg)
+        except (OSError, WebSocketException, asyncio.TimeoutError) as exc:
+            log.warning("deribit socket dropped: %s; retrying in %.0fs", exc, backoff)
+            writer.write({"type": "recorder_reconnect", "error": str(exc)})
+            await asyncio.sleep(backoff)
+            backoff = min(backoff * 2, 30.0)
