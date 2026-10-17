@@ -52,13 +52,17 @@ class JsonlWriter:
 
 
 def read_jsonl(path: Path) -> Iterator[dict]:
-    """Yield {'recv_ms': ..., 'msg': ...} records. Skips a torn last line."""
+    """Yield {'recv_ms': ..., 'msg': ...} records. Skips a torn last line and
+    stops cleanly if the file was cut off mid-write (recorder killed)."""
     with gzip.open(path, "rt", encoding="utf-8") as f:
-        for line in f:
-            line = line.strip()
-            if not line:
-                continue
-            try:
-                yield json.loads(line)
-            except json.JSONDecodeError:
-                continue
+        try:
+            for line in f:
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    yield json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+        except EOFError:
+            return

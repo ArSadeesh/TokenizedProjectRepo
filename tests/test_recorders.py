@@ -32,6 +32,18 @@ def test_writer_appends_and_reader_skips_a_torn_line(tmp_path):
     assert [r["msg"]["a"] for r in read_jsonl(path)] == [1, 2]
 
 
+def test_reader_survives_a_file_cut_off_mid_write(tmp_path):
+    from datetime import date
+    path = raw_path("deribit", date(2026, 10, 16), "book", tmp_path)
+    with JsonlWriter(path) as w:
+        for i in range(50):
+            w.write({"i": i}, recv_ms=i)
+    data = path.read_bytes()
+    path.write_bytes(data[: len(data) - 10])   # no gzip trailer
+    got = [r["msg"]["i"] for r in read_jsonl(path)]
+    assert got == list(range(len(got))) and len(got) > 0
+
+
 def test_deribit_channels():
     ch = channels_for(["BTC-16OCT26-100000-C"])
     assert "book.BTC-16OCT26-100000-C.none.10.100ms" in ch
