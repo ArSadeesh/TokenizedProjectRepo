@@ -19,6 +19,8 @@ from .writer import JsonlWriter
 
 log = logging.getLogger(__name__)
 
+BATCH = 100  # channels per subscribe call
+
 
 def instruments_for_day(day: date, settle: str = "btc", session: requests.Session | None = None) -> list[dict]:
     """Calls expiring at 08:00 UTC on `day`. settle='btc' or 'usdc'."""
@@ -53,9 +55,10 @@ async def record(instruments: list[str], end: datetime, writer: JsonlWriter, url
                 await ws.send(json.dumps({"jsonrpc": "2.0", "id": msg_id, "method": "public/set_heartbeat",
                                           "params": {"interval": 10}}))
                 msg_id += 1
-                await ws.send(json.dumps({"jsonrpc": "2.0", "id": msg_id, "method": "public/subscribe",
-                                          "params": {"channels": channels}}))
-                msg_id += 1
+                for i in range(0, len(channels), BATCH):
+                    await ws.send(json.dumps({"jsonrpc": "2.0", "id": msg_id, "method": "public/subscribe",
+                                              "params": {"channels": channels[i:i + BATCH]}}))
+                    msg_id += 1
                 backoff = 1.0
                 while now_ms() < end_ms:
                     timeout = max(0.1, (end_ms - now_ms()) / 1000)
