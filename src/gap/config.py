@@ -1,8 +1,9 @@
-"""Endpoints and paths used everywhere else."""
+"""Endpoints, paths and the cost assumptions used everywhere else."""
 
 from __future__ import annotations
 
 import os
+from dataclasses import dataclass
 from pathlib import Path
 
 KALSHI_API = "https://api.elections.kalshi.com/trade-api/v2"
@@ -21,3 +22,17 @@ TWAP_MINUTES = 30        # Deribit settles on a 07:30-08:00 UTC average
 DATA_DIR = Path(os.environ.get("GAP_DATA_DIR", "data"))
 
 SETTLES = ("btc", "usdc")   # Deribit's Bitcoin-settled and USDC-settled options
+
+
+@dataclass(frozen=True)
+class CostParams:
+    """Everything the trade test charges. Check both fee pages before reuse."""
+
+    kalshi_taker_rate: float = 0.07        # fee = rate x C x P x (1 - P)
+    deribit_rate_btc: float = 0.0003       # per option, in BTC per 1 BTC
+    deribit_cap: float = 0.125             # fee capped at 12.5% of option price
+    deribit_lot_btc: float = 0.1           # smallest Deribit option size
+    annual_rate: float = 0.04              # cost of money tied up until 8am
+
+
+DEFAULT_COSTS = CostParams()
