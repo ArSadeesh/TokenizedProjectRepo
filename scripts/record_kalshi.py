@@ -33,6 +33,11 @@ def main() -> int:
     meta = raw_path("kalshi", day, "markets", args.root).with_name("markets.json")
     meta.parent.mkdir(parents=True, exist_ok=True)
     meta.write_text(json.dumps(markets, indent=1))
+    if not markets:
+        # Kalshi pauses trading on Thursdays from 3 to 5am ET. Before the
+        # November clock change that is our whole window, so nothing is listed.
+        log.warning("no 08:00 UTC KXBTCD markets for %s (Thursday maintenance?)", day)
+        return 0
     tickers = [m["ticker"] for m in markets]
     log.info("recording %d Kalshi markets until %s", len(tickers), expiry(day))
     with JsonlWriter(raw_path("kalshi", day, "book", args.root)) as w:
