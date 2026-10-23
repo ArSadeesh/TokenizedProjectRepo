@@ -1,9 +1,6 @@
-# Recorded data never goes in the repo.
-data/
+# Panels are rebuilt from data/raw, so they stay out of git.
+data/panel/
 logs/
-*.jsonl
-*.jsonl.gz
-*.gz
 *.parquet
 
 # Secrets
@@ -17,3 +14,5 @@ __pycache__/
 *.egg-info/
 .venv/
 .pytest_cache/
+build/
+dist/
