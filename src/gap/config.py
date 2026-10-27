@@ -33,6 +33,8 @@ class CostParams:
     deribit_cap: float = 0.125             # fee capped at 12.5% of option price
     deribit_lot_btc: float = 0.1           # smallest Deribit option size
     annual_rate: float = 0.04              # cost of money tied up until 8am
+    stale_seconds: int = 30                # Kalshi quote unchanged this long...
+    stale_move: float = 0.001              # ...while Bitcoin moved more than this
 
 
 DEFAULT_COSTS = CostParams()
