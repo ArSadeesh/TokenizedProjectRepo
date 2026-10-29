@@ -3,6 +3,7 @@ from datetime import date
 import pytest
 
 from gap.matching import bounding_legs, kalshi_strike, parse_deribit_name
+from gap.recorders.kalshi import markets_for_day
 
 STRIKES = [98_000.0, 99_000.0, 100_000.0, 101_000.0, 102_000.0]
 
@@ -26,3 +27,14 @@ def test_ceiling_below_and_floor_above():
     assert (legs.a, legs.b) == (99_000, 100_000)
     assert (legs.a2, legs.b2) == (101_000, 102_000)
     assert legs.ceiling_width == legs.floor_width == 1_000
+
+
+def test_markets_matched_by_close_time_not_ticker_hour():
+    # 08:00 UTC is 04 in the ticker before November 1 and 03 after.
+    markets = [
+        {"ticker": "KXBTCD-26OCT3004-T100000", "close_time": "2026-10-30T08:00:00Z"},
+        {"ticker": "KXBTCD-26NOV0203-T100000", "close_time": "2026-11-02T08:00:00Z"},
+        {"ticker": "KXBTCD-26NOV0204-T100000", "close_time": "2026-11-02T09:00:00Z"},
+    ]
+    assert [m["ticker"] for m in markets_for_day(markets, date(2026, 11, 2))] == ["KXBTCD-26NOV0203-T100000"]
+    assert len(markets_for_day(markets, date(2026, 10, 30))) == 1

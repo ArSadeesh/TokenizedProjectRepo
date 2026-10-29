@@ -13,7 +13,7 @@ from websockets.asyncio.client import connect
 from websockets.exceptions import WebSocketException
 
 from ..config import KALSHI_API, KALSHI_SERIES, KALSHI_WS, KALSHI_WS_PATH
-from ..timeutil import UTC, expiry, now_ms, to_ms
+from ..timeutil import UTC, expiry, now_ms, parse_iso, to_ms
 from .kalshi_auth import auth_headers
 from .writer import JsonlWriter
 
@@ -43,10 +43,17 @@ def list_markets(day: date, status: str | None = None, session: requests.Session
 
 
 def markets_for_day(markets: list[dict], day: date) -> list[dict]:
-    """Keep the contracts that close at 8am UTC. The ticker uses Eastern
-    time, so that is hour 04: KXBTCD-26OCT1604-T..."""
-    tag = f"{day:%y%b%d}".upper() + "04"
-    out = [m for m in markets if m["ticker"].split("-")[1] == tag]
+    """Keep the contracts whose close time is exactly 08:00 UTC.
+
+    We match on the UTC close time, not the hour in the ticker, because the
+    ticker uses Eastern time: the same contract is '04' before November 1
+    and '03' after."""
+    target = expiry(day)
+    out = []
+    for m in markets:
+        close = m.get("close_time")
+        if close and parse_iso(close) == target:
+            out.append(m)
     return sorted(out, key=lambda m: m.get("floor_strike") or 0)
 
 
