@@ -1,11 +1,25 @@
-"""How often Kalshi sits outside the Deribit range (report Table 2)."""
+"""The trade test (report Section 2.2).
+
+A second counts as a trade only if it passes five rules:
+  1. the Kalshi strike is more than 1% from Bitcoin's price,
+  2. both books have fresh two-sided quotes (quality.clean_mask),
+  3. Kalshi's bid is above the cost of buying the ceiling spread (sell Kalshi,
+     buy the spread) or Kalshi's ask is below what the floor spread sells for
+     (buy Kalshi, sell the spread),
+  4. size is the thinnest leg, rounded down to whole 0.1 BTC Deribit lots,
+  5. a run of back-to-back profitable seconds counts once, at its first second,
+     and every trade is held to 8am."""
 
 from __future__ import annotations
 
 import numpy as np
 import pandas as pd
 
+from .config import DEFAULT_COSTS, CostParams
+from .quality import clean_mask
 
+STAGES = ["bidask", "fees"]
+STAGE_LABELS = {"bidask": "Real bid and ask", "fees": "Fees"}
 BUCKETS = ["Under 5¢ or over 95¢", "5 to 20¢ or 80 to 95¢", "20 to 80¢"]
 
 
@@ -25,3 +39,68 @@ def outside_share(panel: pd.DataFrame) -> pd.DataFrame:
            .agg(seconds=("outside", "size"), share_outside=("outside", "mean"),
                 share_above_ceiling=("above", "mean")))
     return out.reindex(BUCKETS).reset_index()
+
+
+def _kalshi_fee_vec(price, contracts, rate):
+    return np.ceil(rate * contracts * price * (1 - price) * 100 - 1e-9) / 100
+
+
+def _deribit_leg_fee_vec(price_usd, amount, index, costs):
+    return np.minimum(costs.deribit_rate_btc * index, costs.deribit_cap * price_usd) * amount
+
+
+def evaluate(panel: pd.DataFrame, stage: str, costs: CostParams = DEFAULT_COSTS,
+             clean: pd.Series | None = None) -> pd.DataFrame:
+    """Every candidate trade second at a given cost stage, both sides, with net profit."""
+    if stage not in STAGES:
+        raise ValueError(stage)
+    sfx = ""
+    base = clean if clean is not None else clean_mask(panel, costs)
+    base = base & (panel["moneyness"].abs() > costs.min_moneyness)
+    out = []
+    sides = {
+        "sell_kalshi": dict(edge=panel["kalshi_bid"] - panel["ceil_buy" + sfx], width=panel["ceil_width" + sfx],
+                            depth=panel["ceil_depth" + sfx], ksize=panel["kalshi_bid_size"],
+                            kprice=panel["kalshi_bid"], leg1=panel["ca_ask" + sfx], leg2=panel["cb_bid" + sfx]),
+        "buy_kalshi": dict(edge=panel["floor_sell" + sfx] - panel["kalshi_ask"], width=panel["floor_width" + sfx],
+                           depth=panel["floor_depth" + sfx], ksize=panel["kalshi_ask_size"],
+                           kprice=panel["kalshi_ask"], leg1=panel["fa_bid" + sfx], leg2=panel["fb_ask" + sfx]),
+    }
+    for side, v in sides.items():
+        ok = base & v["edge"].notna() & v["width"].notna() & (v["edge"] > 0)
+        if not ok.any():
+            continue
+        d = {k: x[ok].to_numpy(dtype=float) for k, x in v.items()}
+        lots = np.floor(np.fmin(d["depth"], d["ksize"] / d["width"]) / costs.deribit_lot_btc + 1e-9)
+        amount = lots * costs.deribit_lot_btc
+        contracts = amount * d["width"]
+        gross = d["edge"] * contracts
+        fees = np.zeros_like(gross)
+        if stage != "bidask":
+            index = panel.loc[ok, "index"].to_numpy(dtype=float)
+            f1 = _deribit_leg_fee_vec(d["leg1"], amount, index, costs)
+            f2 = _deribit_leg_fee_vec(d["leg2"], amount, index, costs)
+            deribit = f1 + f2
+            fees = _kalshi_fee_vec(d["kprice"], contracts, costs.kalshi_taker_rate) + deribit
+        net = gross - fees
+        out.append(pd.DataFrame({
+            "day": panel.loc[ok, "day"].to_numpy(), "ticker": panel.loc[ok, "ticker"].to_numpy(),
+            "second": panel.loc[ok, "second"].to_numpy(), "side": side, "contracts": contracts,
+            "edge": d["edge"], "gross": gross, "fees": fees, "net": net,
+            "kalshi_price": d["kprice"]}))
+    if not out:
+        return pd.DataFrame(columns=["day", "ticker", "second", "side", "contracts", "edge",
+                                     "gross", "fees", "net", "kalshi_price"])
+    return pd.concat(out, ignore_index=True)
+
+
+def chances(trades: pd.DataFrame) -> pd.DataFrame:
+    """Profitable seconds collapsed so a run of back-to-back seconds on the
+    same strike and side counts once, at its first second."""
+    t = trades[(trades["net"] > 0) & (trades["contracts"] > 0)]
+    if t.empty:
+        return t
+    t = t.sort_values(["day", "ticker", "side", "second"])
+    new_run = t.groupby(["day", "ticker", "side"])["second"].diff().ne(1)
+    return t[new_run.to_numpy()].reset_index(drop=True)
+
