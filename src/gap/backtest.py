@@ -1,4 +1,4 @@
-"""The trade test (report Section 2.2).
+"""The trade test (report Section 2.2) and what each cost removes (Figure 2).
 
 A second counts as a trade only if it passes five rules:
   1. the Kalshi strike is more than 1% from Bitcoin's price,
@@ -8,7 +8,9 @@ A second counts as a trade only if it passes five rules:
      (buy Kalshi, sell the spread),
   4. size is the thinnest leg, rounded down to whole 0.1 BTC Deribit lots,
   5. a run of back-to-back profitable seconds counts once, at its first second,
-     and every trade is held to 8am."""
+     and every trade is held to 8am.
+Costs are then added one at a time and a trade counts only if it still
+makes money after all of them."""
 
 from __future__ import annotations
 
@@ -18,9 +20,11 @@ import pandas as pd
 from .config import DEFAULT_COSTS, CostParams
 from .quality import clean_mask
 
-STAGES = ["bidask", "fees", "buffer"]
-STAGE_LABELS = {"bidask": "Real bid and ask", "fees": "Fees", "buffer": "Settlement buffer"}
+STAGES = ["bidask", "fees", "buffer", "funding"]
+STAGE_LABELS = {"bidask": "Real bid and ask", "fees": "Fees", "buffer": "Settlement buffer",
+                "funding": "Funding, collateral"}
 BUCKETS = ["Under 5¢ or over 95¢", "5 to 20¢ or 80 to 95¢", "20 to 80¢"]
+SECONDS_PER_YEAR = 365 * 24 * 3600
 
 
 def price_bucket(p: pd.Series) -> pd.Series:
@@ -54,7 +58,7 @@ def evaluate(panel: pd.DataFrame, stage: str, costs: CostParams = DEFAULT_COSTS,
     """Every candidate trade second at a given cost stage, both sides, with net profit."""
     if stage not in STAGES:
         raise ValueError(stage)
-    sfx = "_buf" if stage == "buffer" else ""
+    sfx = "_buf" if stage in ("buffer", "funding") else ""
     base = clean if clean is not None else clean_mask(panel, costs)
     base = base & (panel["moneyness"].abs() > costs.min_moneyness)
     out = []
@@ -82,15 +86,19 @@ def evaluate(panel: pd.DataFrame, stage: str, costs: CostParams = DEFAULT_COSTS,
             f2 = _deribit_leg_fee_vec(d["leg2"], amount, index, costs)
             deribit = f1 + f2
             fees = _kalshi_fee_vec(d["kprice"], contracts, costs.kalshi_taker_rate) + deribit
-        net = gross - fees
+        funding = np.zeros_like(gross)
+        if stage == "funding":
+            secs = panel.loc[ok, "seconds_left"].to_numpy(dtype=float)
+            funding = contracts * costs.annual_rate * secs / SECONDS_PER_YEAR
+        net = gross - fees - funding
         out.append(pd.DataFrame({
             "day": panel.loc[ok, "day"].to_numpy(), "ticker": panel.loc[ok, "ticker"].to_numpy(),
             "second": panel.loc[ok, "second"].to_numpy(), "side": side, "contracts": contracts,
-            "edge": d["edge"], "gross": gross, "fees": fees, "net": net,
+            "edge": d["edge"], "gross": gross, "fees": fees, "funding": funding, "net": net,
             "kalshi_price": d["kprice"]}))
     if not out:
         return pd.DataFrame(columns=["day", "ticker", "second", "side", "contracts", "edge",
-                                     "gross", "fees", "net", "kalshi_price"])
+                                     "gross", "fees", "funding", "net", "kalshi_price"])
     return pd.concat(out, ignore_index=True)
 
 
@@ -104,3 +112,20 @@ def chances(trades: pd.DataFrame) -> pd.DataFrame:
     new_run = t.groupby(["day", "ticker", "side"])["second"].diff().ne(1)
     return t[new_run.to_numpy()].reset_index(drop=True)
 
+
+def waterfall(panel: pd.DataFrame, costs: CostParams = DEFAULT_COSTS) -> pd.DataFrame:
+    """Figure 2: trade chances and total profit left as each cost is added."""
+    clean = clean_mask(panel, costs)
+    rows, prev = [], None
+    for stage in STAGES:
+        c = chances(evaluate(panel, stage, costs, clean))
+        n = len(c)
+        rows.append({"stage": stage, "label": STAGE_LABELS[stage], "chances": n,
+                     "removed": None if prev is None else prev - n, "profit_usd": round(float(c["net"].sum()), 2),
+                     "mornings": int(c["day"].nunique()) if n else 0})
+        prev = n
+    return pd.DataFrame(rows)
+
+
+def final_chances(panel: pd.DataFrame, costs: CostParams = DEFAULT_COSTS) -> pd.DataFrame:
+    return chances(evaluate(panel, "funding", costs))

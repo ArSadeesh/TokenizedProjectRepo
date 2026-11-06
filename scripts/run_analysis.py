@@ -1,6 +1,6 @@
 #!/usr/bin/env python
 """First look at the panels: how often Kalshi sits outside the Deribit range
-(by price bucket), and the settlement buffer from past prices.
+(by price bucket), the cost waterfall, and the settlement buffer.
 
     python scripts/run_analysis.py
 """
@@ -24,6 +24,7 @@ def main() -> int:
     panel = pd.concat([pd.read_parquet(f) for f in files], ignore_index=True)
     print(f"{len(files)} mornings, {len(panel):,} rows")
     print(backtest.outside_share(panel).to_string(index=False))
+    print(backtest.waterfall(panel).to_string(index=False))
 
     h = Path(args.history)
     if (h / "kalshi_settlements.csv").exists():
