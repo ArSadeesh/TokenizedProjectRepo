@@ -1,5 +1,5 @@
 """The one-second panel: one row per Kalshi strike per second, with Kalshi's
-quotes and the Deribit spreads that bound them."""
+quotes and Deribit's bounds (plain and buffered)."""
 
 from __future__ import annotations
 
@@ -9,6 +9,7 @@ import numpy as np
 import pandas as pd
 
 from .books import QUOTE_COLS, sample_seconds
+from .config import DEFAULT_COSTS, CostParams
 from .matching import bounding_legs, kalshi_strike, parse_deribit_name
 from .timeutil import expiry, to_ms, window
 
@@ -37,7 +38,7 @@ def _legs_frame(prefix_cols: dict, usd: dict, size: dict, legs, suffix: str, n: 
 
 
 def build_panel(day: date, markets: list[dict], kalshi_q: pd.DataFrame, deribit_q: pd.DataFrame,
-                index_q: pd.DataFrame, settle: str = "btc") -> pd.DataFrame:
+                index_q: pd.DataFrame, settle: str = "btc", costs: CostParams = DEFAULT_COSTS) -> pd.DataFrame:
     start, end = window(day)
     s0, s1 = to_ms(start) // 1000, to_ms(end) // 1000
     idx = sample_seconds(index_q, None, ["index"], s0, s1).set_index("second")["index"]
@@ -82,6 +83,7 @@ def build_panel(day: date, markets: list[dict], kalshi_q: pd.DataFrame, deribit_
         cols["ceil_mid"] = ((mid[legs.a] - mid[legs.b]) / legs.ceiling_width).to_numpy()
         cols["floor_mid"] = ((mid[legs.a2] - mid[legs.b2]) / legs.floor_width).to_numpy()
         cols.update(_legs_frame(cols, usd, piv, legs, "", n))
+        cols.update(_legs_frame(cols, usd, piv, bounding_legs(k, strikes, costs.buffer_usd), "_buf", n))
         cols["deribit_center_c"] = 100 * (cols["ceil_mid"] + cols["floor_mid"]) / 2
         frames.append(pd.DataFrame(cols))
     if not frames:

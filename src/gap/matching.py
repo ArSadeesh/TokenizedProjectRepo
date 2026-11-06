@@ -66,11 +66,14 @@ class Legs:
         return self.b2 - self.a2
 
 
-def bounding_legs(k: float, strikes: list[float]) -> Legs | None:
-    """Nearest call spreads below and above K."""
+def bounding_legs(k: float, strikes: list[float], buffer: float = 0.0) -> Legs | None:
+    """Nearest call spreads below and above K. With a settlement buffer the
+    ceiling must end at least `buffer` below K and the floor start at least
+    `buffer` above it, so the trade still pays when the two settlement
+    prices disagree by up to `buffer` dollars."""
     s = sorted(set(strikes))
-    below = [x for x in s if x <= k]
-    above = [x for x in s if x >= k]
+    below = [x for x in s if x <= k - buffer]
+    above = [x for x in s if x >= k + buffer]
     if len(below) < 2 or len(above) < 2:
         return None
     return Legs(below[-2], below[-1], above[0], above[1])

@@ -29,6 +29,12 @@ def test_ceiling_below_and_floor_above():
     assert legs.ceiling_width == legs.floor_width == 1_000
 
 
+def test_buffer_pushes_the_legs_out():
+    legs = bounding_legs(100_200, STRIKES, buffer=330)
+    assert legs.b <= 100_200 - 330 and legs.a2 >= 100_200 + 330
+    assert bounding_legs(100_200, STRIKES, buffer=1_500) is None
+
+
 def test_markets_matched_by_close_time_not_ticker_hour():
     # 08:00 UTC is 04 in the ticker before November 1 and 03 after.
     markets = [

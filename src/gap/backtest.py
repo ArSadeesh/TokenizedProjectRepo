@@ -18,8 +18,8 @@ import pandas as pd
 from .config import DEFAULT_COSTS, CostParams
 from .quality import clean_mask
 
-STAGES = ["bidask", "fees"]
-STAGE_LABELS = {"bidask": "Real bid and ask", "fees": "Fees"}
+STAGES = ["bidask", "fees", "buffer"]
+STAGE_LABELS = {"bidask": "Real bid and ask", "fees": "Fees", "buffer": "Settlement buffer"}
 BUCKETS = ["Under 5¢ or over 95¢", "5 to 20¢ or 80 to 95¢", "20 to 80¢"]
 
 
@@ -54,7 +54,7 @@ def evaluate(panel: pd.DataFrame, stage: str, costs: CostParams = DEFAULT_COSTS,
     """Every candidate trade second at a given cost stage, both sides, with net profit."""
     if stage not in STAGES:
         raise ValueError(stage)
-    sfx = ""
+    sfx = "_buf" if stage == "buffer" else ""
     base = clean if clean is not None else clean_mask(panel, costs)
     base = base & (panel["moneyness"].abs() > costs.min_moneyness)
     out = []
