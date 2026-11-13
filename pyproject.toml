@@ -17,6 +17,7 @@ dependencies = [
     "websockets>=14",
     "cryptography>=41",
     "scipy>=1.10",
+    "statsmodels>=0.14",
 ]
 
 [project.optional-dependencies]

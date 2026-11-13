@@ -7,6 +7,8 @@ level its traders treat as a coin flip, where the 'above K' price crosses 50¢."
 
 from __future__ import annotations
 
+import warnings
+
 import numpy as np
 import pandas as pd
 
@@ -60,4 +62,26 @@ def best_lag(series: pd.DataFrame, leader: str = "bitcoin", follower: str = "kal
     """Average the cross-correlation over mornings and return the peak lag."""
     curves = [xcorr(g[leader], g[follower], max_lag) for _, g in series.groupby("day")]
     return int(pd.concat(curves, axis=1).mean(axis=1).idxmax())
+
+
+def granger_pvalue(effect: np.ndarray, cause: np.ndarray, lags: int = 5) -> float:
+    """Does `cause` help predict `effect` beyond effect's own past? (Granger 1969)
+    Run on 1-second changes. Returns the F-test p-value."""
+    from statsmodels.tsa.stattools import grangercausalitytests
+    data = np.column_stack([np.diff(effect), np.diff(cause)])
+    data = data[np.all(np.isfinite(data), axis=1)]
+    if len(data) < 10 * lags:
+        return float("nan")
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        res = grangercausalitytests(data, [lags])
+    return float(res[lags][0]["ssr_ftest"][1])
+
+
+def granger_by_morning(series: pd.DataFrame, cause: str, effect: str, lags: int = 5) -> pd.DataFrame:
+    rows = []
+    for day, g in series.groupby("day"):
+        rows.append({"day": day, "cause": cause, "effect": effect,
+                     "p_value": granger_pvalue(g[effect].to_numpy(), g[cause].to_numpy(), lags)})
+    return pd.DataFrame(rows)
 
