@@ -18,6 +18,7 @@ dependencies = [
     "cryptography>=41",
     "scipy>=1.10",
     "statsmodels>=0.14",
+    "matplotlib>=3.7",
 ]
 
 [project.optional-dependencies]
