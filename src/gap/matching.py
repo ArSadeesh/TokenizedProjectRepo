@@ -79,5 +79,15 @@ def bounding_legs(k: float, strikes: list[float], buffer: float = 0.0) -> Legs |
     return Legs(below[-2], below[-1], above[0], above[1])
 
 
+def straddle(k: float, strikes: list[float]) -> tuple[float, float] | None:
+    """The two strikes either side of K, for the fair-value interpolation."""
+    s = sorted(set(strikes))
+    lo = [x for x in s if x <= k]
+    hi = [x for x in s if x > k]
+    if not lo or not hi:
+        return None
+    return lo[-1], hi[0]
+
+
 def close_time(market: dict) -> datetime:
     return datetime.fromisoformat(market["close_time"].replace("Z", "+00:00")).astimezone(UTC)

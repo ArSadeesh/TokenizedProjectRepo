@@ -1,5 +1,5 @@
 """The one-second panel: one row per Kalshi strike per second, with Kalshi's
-quotes and Deribit's bounds (plain and buffered)."""
+quotes, Deribit's bounds (plain and buffered) and Deribit's fair value."""
 
 from __future__ import annotations
 
@@ -7,13 +7,46 @@ from datetime import date
 
 import numpy as np
 import pandas as pd
+from scipy.special import ndtr
 
 from .books import QUOTE_COLS, sample_seconds
 from .config import DEFAULT_COSTS, CostParams
-from .matching import bounding_legs, kalshi_strike, parse_deribit_name
+from .matching import bounding_legs, kalshi_strike, parse_deribit_name, straddle
 from .timeutil import expiry, to_ms, window
 
 SECONDS_PER_YEAR = 365 * 24 * 3600
+
+
+def _bs_call_vec(s, k, t, vol):
+    sd = vol * np.sqrt(t)
+    d1 = (np.log(s / k) + 0.5 * sd * sd) / sd
+    return s * ndtr(d1) - k * ndtr(d1 - sd)
+
+
+def implied_vol_vec(price, s, k, t, iters: int = 60):
+    """Bisection on whole arrays; NaN where the price is outside no-arbitrage limits."""
+    price, s, k, t = (np.asarray(x, dtype=float) for x in (price, s, k, t))
+    lo, hi = np.full(price.shape, 1e-4), np.full(price.shape, 10.0)
+    ok = np.isfinite(price) & (price > np.maximum(s - k, 0) + 1e-9) & (price < s)
+    for _ in range(iters):
+        mid = 0.5 * (lo + hi)
+        high = _bs_call_vec(s, k, t, mid) > price
+        hi = np.where(high, mid, hi)
+        lo = np.where(high, lo, mid)
+    return np.where(ok, 0.5 * (lo + hi), np.nan)
+
+
+def fair_value_vec(s, k, t, k1, c1, k2, c2):
+    """Vectorized bounds.fair_value: P(S_T > K) with the skew term."""
+    v1, v2 = implied_vol_vec(c1, s, k1, t), implied_vol_vec(c2, s, k2, t)
+    slope = (v2 - v1) / (k2 - k1)
+    vol = v1 + slope * (k - k1)
+    sd = vol * np.sqrt(t)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        d1 = (np.log(s / k) + 0.5 * sd * sd) / sd
+        vega = s * np.exp(-0.5 * d1 * d1) / np.sqrt(2 * np.pi) * np.sqrt(t)
+        p = ndtr(d1 - sd) - vega * slope
+    return np.where(np.isfinite(p) & (vol > 0), np.clip(p, 0, 1), np.nan)
 
 
 def _legs_frame(prefix_cols: dict, usd: dict, size: dict, legs, suffix: str, n: int) -> dict:
@@ -65,6 +98,7 @@ def build_panel(day: date, markets: list[dict], kalshi_q: pd.DataFrame, deribit_
     strikes = sorted(piv["bid"].columns)
 
     ks = sample_seconds(kalshi_q, "ticker", QUOTE_COLS, s0, s1)
+    t_years = (to_ms(expiry(day)) // 1000 - seconds.to_numpy()) / SECONDS_PER_YEAR
     s_arr = idx.to_numpy()
     frames = []
     for m in markets:
@@ -84,6 +118,13 @@ def build_panel(day: date, markets: list[dict], kalshi_q: pd.DataFrame, deribit_
         cols["floor_mid"] = ((mid[legs.a2] - mid[legs.b2]) / legs.floor_width).to_numpy()
         cols.update(_legs_frame(cols, usd, piv, legs, "", n))
         cols.update(_legs_frame(cols, usd, piv, bounding_legs(k, strikes, costs.buffer_usd), "_buf", n))
+        st = straddle(k, strikes)
+        if st:
+            k1, k2 = st
+            cols["deribit_fair_c"] = 100 * fair_value_vec(s_arr, k, t_years, k1, mid[k1].to_numpy(),
+                                                          k2, mid[k2].to_numpy())
+        else:
+            cols["deribit_fair_c"] = np.full(n, np.nan)
         cols["deribit_center_c"] = 100 * (cols["ceil_mid"] + cols["floor_mid"]) / 2
         frames.append(pd.DataFrame(cols))
     if not frames:

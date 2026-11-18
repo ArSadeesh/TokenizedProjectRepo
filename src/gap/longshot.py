@@ -2,7 +2,7 @@
 
 If the gaps were noise, Kalshi would be too expensive about as often as too
 cheap and the average would be about zero. We average Kalshi's midpoint minus
-the middle of Deribit's range at the same strike, by Kalshi price."""
+Deribit's fair value at the same strike, by Kalshi price."""
 
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ def fine_bucket(p: pd.Series) -> pd.Series:
     return labels
 
 
-def premium_by_bucket(panel: pd.DataFrame, fair_col: str = "deribit_center_c") -> pd.DataFrame:
+def premium_by_bucket(panel: pd.DataFrame, fair_col: str = "deribit_fair_c") -> pd.DataFrame:
     p = panel.dropna(subset=["kalshi_mid", fair_col])
     gap = p["kalshi_mid"] * 100 - p[fair_col]
     bucket = fine_bucket(p["kalshi_mid"])
