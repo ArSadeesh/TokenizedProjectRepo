@@ -9,13 +9,9 @@ from .config import DEFAULT_COSTS, CostParams
 
 
 def two_sided(panel: pd.DataFrame) -> pd.Series:
-    """Kalshi has a bid and an ask, they are not crossed, and every Deribit
-    leg we need has prices on the side we would trade."""
-    ok = panel["kalshi_bid"].notna() & panel["kalshi_ask"].notna() & (panel["kalshi_bid"] < panel["kalshi_ask"])
-    for col in ("ca_ask", "cb_bid", "fa_bid", "fb_ask"):
-        if col in panel:
-            ok &= panel[col].notna()
-    return ok
+    """Kalshi has a bid and an ask and they are not crossed. Whether the
+    Deribit legs can be traded is checked per side in backtest.evaluate."""
+    return panel["kalshi_bid"].notna() & panel["kalshi_ask"].notna() & (panel["kalshi_bid"] < panel["kalshi_ask"])
 
 
 def stale_kalshi(panel: pd.DataFrame, costs: CostParams = DEFAULT_COSTS) -> pd.Series:
