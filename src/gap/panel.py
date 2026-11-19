@@ -11,10 +11,12 @@ from scipy.special import ndtr
 
 from .books import QUOTE_COLS, sample_seconds
 from .config import DEFAULT_COSTS, CostParams
-from .matching import bounding_legs, kalshi_strike, parse_deribit_name, straddle
+from .matching import bounding_legs, fair_candidates, kalshi_strike, parse_deribit_name
 from .timeutil import expiry, to_ms, window
 
 SECONDS_PER_YEAR = 365 * 24 * 3600
+FAIR_MIN_SECONDS = 300      # implied vols are unstable in the last five minutes
+FAIR_MIN_TIME_VALUE = 1.0   # USD; below this an implied vol is mostly rounding
 
 
 def _bs_call_vec(s, k, t, vol):
@@ -36,10 +38,11 @@ def implied_vol_vec(price, s, k, t, iters: int = 60):
     return np.where(ok, 0.5 * (lo + hi), np.nan)
 
 
-def fair_value_vec(s, k, t, k1, c1, k2, c2):
-    """Vectorized bounds.fair_value: P(S_T > K) with the skew term."""
-    v1, v2 = implied_vol_vec(c1, s, k1, t), implied_vol_vec(c2, s, k2, t)
-    slope = (v2 - v1) / (k2 - k1)
+def fair_from_vols(s, k, t, k1, v1, k2, v2):
+    """P(S_T > K) from implied vols at two strikes: a straight-line smile
+    through them, plus the skew term (Breeden-Litzenberger). With k1 == k2
+    the smile is flat."""
+    slope = (v2 - v1) / (k2 - k1) if k2 != k1 else np.zeros_like(np.asarray(v1, dtype=float))
     vol = v1 + slope * (k - k1)
     sd = vol * np.sqrt(t)
     with np.errstate(invalid="ignore", divide="ignore"):
@@ -49,7 +52,15 @@ def fair_value_vec(s, k, t, k1, c1, k2, c2):
     return np.where(np.isfinite(p) & (vol > 0), np.clip(p, 0, 1), np.nan)
 
 
-def _legs_frame(prefix_cols: dict, usd: dict, size: dict, legs, suffix: str, n: int) -> dict:
+def fair_value_vec(s, k, t, k1, c1, k2, c2):
+    """Vectorized bounds.fair_value, from call prices."""
+    return fair_from_vols(s, k, t, k1, implied_vol_vec(c1, s, k1, t), k2, implied_vol_vec(c2, s, k2, t))
+
+
+def _legs_frame(usd: dict, size: dict, legs, suffix: str, n: int) -> dict:
+    """Tradeable prices for the two spreads. A call nobody bids for counts as
+    a $0 sale in the ceiling (buying call a alone still caps Kalshi's price)
+    and leaves the floor untradeable."""
     cols = {}
     if legs is None:
         for c in ("ceil_width", "ca_ask", "cb_bid", "ceil_buy", "ceil_depth",
@@ -59,7 +70,8 @@ def _legs_frame(prefix_cols: dict, usd: dict, size: dict, legs, suffix: str, n: 
     a, b, a2, b2 = legs.a, legs.b, legs.a2, legs.b2
     cols["ceil_width" + suffix] = np.full(n, b - a)
     cols["ca_ask" + suffix] = usd["ask"][a].to_numpy()
-    cols["cb_bid" + suffix] = usd["bid"][b].to_numpy()
+    quoted_b = usd["ask"][b].notna().to_numpy()
+    cols["cb_bid" + suffix] = np.where(quoted_b, usd["bid"][b].fillna(0).to_numpy(), np.nan)
     cols["ceil_buy" + suffix] = (cols["ca_ask" + suffix] - cols["cb_bid" + suffix]) / (b - a)
     cols["ceil_depth" + suffix] = np.fmin(size["ask_size"][a].to_numpy(), size["bid_size"][b].to_numpy())
     cols["floor_width" + suffix] = np.full(n, b2 - a2)
@@ -94,12 +106,18 @@ def build_panel(day: date, markets: list[dict], kalshi_q: pd.DataFrame, deribit_
     piv = {c: ds.pivot(index="second", columns="strike", values=c).reindex(seconds) for c in QUOTE_COLS}
     conv = idx if settle == "btc" else pd.Series(1.0, index=seconds)
     usd = {c: piv[c].mul(conv, axis=0) for c in ("bid", "ask")}
-    mid = (usd["bid"] + usd["ask"]) / 2
+    mid = (usd["bid"] + usd["ask"]) / 2               # two-sided quotes only, for implied vols
+    paper = (usd["bid"].fillna(0) + usd["ask"]) / 2    # no bid counts as $0, for the on-paper range
     strikes = sorted(piv["bid"].columns)
-
-    ks = sample_seconds(kalshi_q, "ticker", QUOTE_COLS, s0, s1)
     t_years = (to_ms(expiry(day)) // 1000 - seconds.to_numpy()) / SECONDS_PER_YEAR
     s_arr = idx.to_numpy()
+    k_arr = np.array(strikes, dtype=float)
+    intrinsic = np.maximum(s_arr[:, None] - k_arr[None, :], 0)
+    fair_mid = mid[strikes].where(mid[strikes].to_numpy() - intrinsic >= FAIR_MIN_TIME_VALUE)
+    iv = pd.DataFrame(implied_vol_vec(fair_mid.to_numpy(), s_arr[:, None], k_arr[None, :], t_years[:, None]),
+                      index=seconds, columns=strikes)
+
+    ks = sample_seconds(kalshi_q, "ticker", QUOTE_COLS, s0, s1)
     frames = []
     for m in markets:
         k = kalshi_strike(m)
@@ -114,17 +132,15 @@ def build_panel(day: date, markets: list[dict], kalshi_q: pd.DataFrame, deribit_
             "kalshi_bid_size": g["bid_size"].to_numpy(), "kalshi_ask_size": g["ask_size"].to_numpy(),
         }
         cols["kalshi_mid"] = (cols["kalshi_bid"] + cols["kalshi_ask"]) / 2
-        cols["ceil_mid"] = ((mid[legs.a] - mid[legs.b]) / legs.ceiling_width).to_numpy()
-        cols["floor_mid"] = ((mid[legs.a2] - mid[legs.b2]) / legs.floor_width).to_numpy()
-        cols.update(_legs_frame(cols, usd, piv, legs, "", n))
-        cols.update(_legs_frame(cols, usd, piv, bounding_legs(k, strikes, costs.buffer_usd), "_buf", n))
-        st = straddle(k, strikes)
-        if st:
-            k1, k2 = st
-            cols["deribit_fair_c"] = 100 * fair_value_vec(s_arr, k, t_years, k1, mid[k1].to_numpy(),
-                                                          k2, mid[k2].to_numpy())
-        else:
-            cols["deribit_fair_c"] = np.full(n, np.nan)
+        cols["ceil_mid"] = ((paper[legs.a] - paper[legs.b]) / legs.ceiling_width).to_numpy()
+        cols["floor_mid"] = ((paper[legs.a2] - paper[legs.b2]) / legs.floor_width).to_numpy()
+        cols.update(_legs_frame(usd, piv, legs, "", n))
+        cols.update(_legs_frame(usd, piv, bounding_legs(k, strikes, costs.buffer_usd), "_buf", n))
+        fair = np.full(n, np.nan)
+        for k1, k2 in fair_candidates(k, strikes):
+            f = 100 * fair_from_vols(s_arr, k, t_years, k1, iv[k1].to_numpy(), k2, iv[k2].to_numpy())
+            fair = np.where(np.isnan(fair), f, fair)
+        cols["deribit_fair_c"] = np.where(t_years * SECONDS_PER_YEAR >= FAIR_MIN_SECONDS, fair, np.nan)
         cols["deribit_center_c"] = 100 * (cols["ceil_mid"] + cols["floor_mid"]) / 2
         frames.append(pd.DataFrame(cols))
     if not frames:

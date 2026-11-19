@@ -79,14 +79,25 @@ def bounding_legs(k: float, strikes: list[float], buffer: float = 0.0) -> Legs |
     return Legs(below[-2], below[-1], above[0], above[1])
 
 
-def straddle(k: float, strikes: list[float]) -> tuple[float, float] | None:
-    """The two strikes either side of K, for the fair-value interpolation."""
+def fair_candidates(k: float, strikes: list[float], singles: int = 2) -> list[tuple[float, float]]:
+    """Strike pairs for the fair value, best first: the two either side of K,
+    then the two just below, then the two just above, then single strikes
+    (a flat smile) nearest K first. Near 8am a call more than a few hundred
+    dollars out of the money often has no bid, so the panel falls back down
+    this list second by second."""
     s = sorted(set(strikes))
     lo = [x for x in s if x <= k]
     hi = [x for x in s if x > k]
-    if not lo or not hi:
-        return None
-    return lo[-1], hi[0]
+    pairs = []
+    if lo and hi:
+        pairs.append((lo[-1], hi[0]))
+    if len(lo) >= 2:
+        pairs.append((lo[-2], lo[-1]))
+    if len(hi) >= 2:
+        pairs.append((hi[0], hi[1]))
+    for x in sorted(s, key=lambda x: abs(x - k))[:singles]:
+        pairs.append((x, x))
+    return pairs
 
 
 def close_time(market: dict) -> datetime:

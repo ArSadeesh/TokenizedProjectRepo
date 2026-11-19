@@ -2,7 +2,7 @@ from datetime import date
 
 import pytest
 
-from gap.matching import bounding_legs, kalshi_strike, parse_deribit_name
+from gap.matching import bounding_legs, fair_candidates, kalshi_strike, parse_deribit_name
 from gap.recorders.kalshi import markets_for_day
 
 STRIKES = [98_000.0, 99_000.0, 100_000.0, 101_000.0, 102_000.0]
@@ -33,6 +33,12 @@ def test_buffer_pushes_the_legs_out():
     legs = bounding_legs(100_200, STRIKES, buffer=330)
     assert legs.b <= 100_200 - 330 and legs.a2 >= 100_200 + 330
     assert bounding_legs(100_200, STRIKES, buffer=1_500) is None
+
+
+def test_fair_candidates_prefer_the_straddle():
+    c = fair_candidates(100_400, STRIKES)
+    assert c[0] == (100_000, 101_000)
+    assert (99_000, 100_000) in c and (100_000, 100_000) in c
 
 
 def test_markets_matched_by_close_time_not_ticker_hour():
