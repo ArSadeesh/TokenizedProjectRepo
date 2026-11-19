@@ -124,8 +124,10 @@ def sample_seconds(df: pd.DataFrame, key: str | None, cols: list[str], start_s: 
     groups = d.groupby(key) if key else [(None, d)]
     out = []
     for k, g in groups:
-        g = g.sort_values("recv_ms").groupby("second")[cols].last()
-        g = g.reindex(np.union1d(g.index.values, seconds)).ffill().reindex(seconds)
+        # Carry whole quotes forward, not single fields: an empty side must
+        # stay empty, not inherit an old price.
+        g = g.sort_values("recv_ms", kind="stable").drop_duplicates("second", keep="last")
+        g = g.set_index("second")[cols].reindex(seconds, method="ffill")
         g.index.name = "second"
         g = g.reset_index()
         if key:

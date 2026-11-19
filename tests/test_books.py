@@ -1,7 +1,7 @@
 import numpy as np
 import pandas as pd
 
-from gap.books import KalshiBook, kalshi_quotes, sample_seconds
+from gap.books import KalshiBook, deribit_quotes, kalshi_quotes, sample_seconds
 
 
 def _snap(seq, yes, no, ticker="T"):
@@ -35,6 +35,18 @@ def test_sequence_gap_blanks_the_book_until_the_next_snapshot():
     assert q["bid"].iloc[0] == 0.40
     assert q["bid"].iloc[1:-1].isna().all()
     assert q["bid"].iloc[-1] == 0.41
+
+
+def test_empty_side_is_not_filled_from_an_old_quote():
+    recs = [{"recv_ms": t, "msg": {"method": "subscription", "params": {
+        "channel": "book.BTC-16OCT26-101000-C.none.10.100ms",
+        "data": {"instrument_name": "BTC-16OCT26-101000-C", "bids": bids, "asks": [[0.0002, 1]]}}}}
+        for t, bids in ((1_000, [[0.0001, 1]]), (2_000, []))]
+    q, _ = deribit_quotes(recs)
+    s = sample_seconds(q, "instrument", ["bid", "ask"], 1, 4)
+    assert s["bid"].iloc[0] == 0.0001
+    assert s["bid"].iloc[1:].isna().all()          # bid pulled, stays pulled
+    assert (s["ask"] == 0.0002).all()
 
 
 def test_sample_seconds_forward_fills_quiet_seconds():
