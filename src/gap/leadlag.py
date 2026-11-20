@@ -3,7 +3,8 @@
 If Kalshi's traders learned news first, Kalshi would move before Bitcoin and
 Deribit and a gap would predict where they are about to go. To compare them
 we turn Kalshi's prices into its best guess of where Bitcoin will end: the
-level its traders treat as a coin flip, where the 'above K' price crosses 50¢."""
+level its traders treat as a coin flip, where the 'above K' price crosses 50¢.
+Deribit's guess is found the same way from its fair values."""
 
 from __future__ import annotations
 
@@ -36,10 +37,11 @@ def coin_flip_level(panel: pd.DataFrame, price_col: str = "kalshi_mid", scale: f
 
 
 def leadlag_series(panel: pd.DataFrame) -> pd.DataFrame:
-    """day, second, kalshi (coin-flip level), bitcoin (index)."""
+    """day, second, kalshi (coin-flip level), bitcoin (index), deribit (coin-flip level)."""
     k = coin_flip_level(panel, "kalshi_mid").rename(columns={"level": "kalshi"})
+    d = coin_flip_level(panel, "deribit_fair_c", scale=100.0).rename(columns={"level": "deribit"})
     idx = panel.groupby(["day", "second"], as_index=False)["index"].first().rename(columns={"index": "bitcoin"})
-    s = idx.merge(k, on=["day", "second"], how="left")
+    s = idx.merge(k, on=["day", "second"], how="left").merge(d, on=["day", "second"], how="left")
     return s.sort_values(["day", "second"]).reset_index(drop=True)
 
 
