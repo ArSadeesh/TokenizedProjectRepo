@@ -87,3 +87,41 @@ def granger_by_morning(series: pd.DataFrame, cause: str, effect: str, lags: int 
                      "p_value": granger_pvalue(g[effect].to_numpy(), g[cause].to_numpy(), lags)})
     return pd.DataFrame(rows)
 
+
+def information_shares(levels: np.ndarray, lags: int = 5) -> np.ndarray:
+    """Hasbrouck (1995) information shares for two cointegrated price series.
+    Returns a (2, 2) array: rows are the series, columns the lower and upper
+    bounds from the two Cholesky orderings. Report the midpoint."""
+    from statsmodels.tsa.vector_ar.vecm import VECM
+    y = np.asarray(levels, dtype=float)
+    y = y[np.all(np.isfinite(y), axis=1)]
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        res = VECM(y, k_ar_diff=lags, coint_rank=1, deterministic="ci").fit()
+    alpha = res.alpha[:, 0]
+    psi = np.array([alpha[1], -alpha[0]])          # orthogonal to alpha
+    omega = res.sigma_u
+    total = psi @ omega @ psi
+    shares = []
+    for order in ([0, 1], [1, 0]):
+        f = np.linalg.cholesky(omega[np.ix_(order, order)])
+        contrib = (psi[order] @ f) ** 2 / total
+        s = np.empty(2)
+        s[order] = contrib
+        shares.append(s)
+    shares = np.array(shares).T
+    return np.column_stack([shares.min(axis=1), shares.max(axis=1)])
+
+
+def information_share_by_morning(series: pd.DataFrame, a: str = "kalshi", b: str = "bitcoin",
+                                 lags: int = 5) -> pd.DataFrame:
+    rows = []
+    for day, g in series.groupby("day"):
+        lv = g[[a, b]].to_numpy()
+        try:
+            s = information_shares(lv, lags)
+        except (np.linalg.LinAlgError, ValueError):
+            continue
+        rows.append({"day": day, f"is_{a}": float(s[0].mean()), f"is_{b}": float(s[1].mean()),
+                     f"is_{a}_low": float(s[0, 0]), f"is_{a}_high": float(s[0, 1])})
+    return pd.DataFrame(rows)
