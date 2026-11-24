@@ -2,7 +2,8 @@
 
 If the gaps were noise, Kalshi would be too expensive about as often as too
 cheap and the average would be about zero. We average Kalshi's midpoint minus
-Deribit's fair value at the same strike, by Kalshi price."""
+Deribit's fair value at the same strike, by Kalshi price, with standard
+errors clustered by morning (seconds within a morning are not independent)."""
 
 from __future__ import annotations
 
@@ -20,6 +21,19 @@ def fine_bucket(p: pd.Series) -> pd.Series:
     return labels
 
 
+def clustered_mean(x: np.ndarray, groups: np.ndarray) -> tuple[float, float]:
+    """Mean and its standard error clustered by group, with the usual
+    G / (G - 1) small-sample correction."""
+    x = np.asarray(x, dtype=float)
+    mean = float(np.mean(x))
+    resid = pd.Series(x - mean).groupby(np.asarray(groups)).sum().to_numpy()
+    g, n = len(resid), len(x)
+    if g < 2:
+        return mean, float("nan")
+    se = float(np.sqrt(np.sum(resid ** 2) * g / (g - 1)) / n)
+    return mean, se
+
+
 def premium_by_bucket(panel: pd.DataFrame, fair_col: str = "deribit_fair_c") -> pd.DataFrame:
     p = panel.dropna(subset=["kalshi_mid", fair_col])
     gap = p["kalshi_mid"] * 100 - p[fair_col]
@@ -31,8 +45,7 @@ def premium_by_bucket(panel: pd.DataFrame, fair_col: str = "deribit_fair_c") -> 
             rows.append({"bucket": name, "seconds": 0, "mornings": 0, "gap_c": np.nan,
                          "se_c": np.nan, "ci_low_c": np.nan, "ci_high_c": np.nan})
             continue
-        x = gap.to_numpy()[m]
-        mean, se = float(x.mean()), float(x.std(ddof=1) / np.sqrt(len(x)))
+        mean, se = clustered_mean(gap.to_numpy()[m], p["day"].to_numpy()[m])
         rows.append({"bucket": name, "seconds": int(m.sum()), "mornings": int(p["day"][m].nunique()),
                      "gap_c": round(mean, 3), "se_c": round(se, 3),
                      "ci_low_c": round(mean - 1.96 * se, 3), "ci_high_c": round(mean + 1.96 * se, 3)})
