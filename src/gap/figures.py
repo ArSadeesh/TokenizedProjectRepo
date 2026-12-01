@@ -1,4 +1,4 @@
-"""Report figures."""
+"""The two report figures, drawn from the CSVs in results/."""
 
 from __future__ import annotations
 
@@ -41,3 +41,23 @@ def waterfall(wf: pd.DataFrame, path: Path) -> None:
     fig.savefig(path, dpi=200)
     plt.close(fig)
 
+
+def longshot(prem: pd.DataFrame, path: Path) -> None:
+    """Figure 3: Kalshi midpoint minus Deribit fair value, by Kalshi price."""
+    fig, ax = plt.subplots(figsize=(8, 4))
+    ends = {"1-5¢", "95-99¢"}
+    colors = [BLUE if b in ends else GREY for b in prem["bucket"]]
+    ax.bar(range(len(prem)), prem["gap_c"], color=colors)
+    ax.errorbar(range(len(prem)), prem["gap_c"], yerr=1.96 * prem["se_c"], fmt="none", ecolor="black", lw=1)
+    for i, v in enumerate(prem["gap_c"]):
+        ax.text(i, v, f"{v:+.1f}¢", ha="center", va="bottom" if v >= 0 else "top", fontweight="bold")
+    ax.axhline(0, color="#999999", lw=1)
+    ax.set_xticks(range(len(prem)), prem["bucket"])
+    ax.set_xlabel("Kalshi YES price")
+    ax.set_ylabel("Kalshi minus Deribit, cents")
+    for side in ("top", "right"):
+        ax.spines[side].set_visible(False)
+    ax.set_title("The cheap side of a Kalshi contract costs too much", loc="left")
+    fig.tight_layout()
+    fig.savefig(path, dpi=200)
+    plt.close(fig)

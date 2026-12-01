@@ -1,36 +1,39 @@
 #!/usr/bin/env python
-"""First look at the panels: how often Kalshi sits outside the Deribit range
-(by price bucket), the cost waterfall, and the settlement buffer.
+"""Every table and figure in the report, from data/panel and data/history.
 
     python scripts/run_analysis.py
-"""
+    python scripts/run_analysis.py --settle btc usdc
+
+Writes results/ (see README for which file backs which table)."""
 import argparse
 from pathlib import Path
 
-import pandas as pd
-
 import _path  # noqa: F401
-from gap import backtest, basis
-from gap.config import DATA_DIR
+from gap.config import DATA_DIR, RESULTS_DIR, SETTLES, CostParams
+from gap.report import analyze, load_panels, settlement_study, write_results
 
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--panels", default=str(DATA_DIR / "panel" / "btc"))
+    ap.add_argument("--panels", default=str(DATA_DIR / "panel"))
     ap.add_argument("--history", default=str(DATA_DIR / "history"))
+    ap.add_argument("--out", default=str(RESULTS_DIR))
+    ap.add_argument("--settle", nargs="+", choices=SETTLES, default=["btc"])
     args = ap.parse_args()
+    costs = CostParams()
 
-    files = sorted(Path(args.panels).glob("*.parquet"))
-    panel = pd.concat([pd.read_parquet(f) for f in files], ignore_index=True)
-    print(f"{len(files)} mornings, {len(panel):,} rows")
-    print(backtest.outside_share(panel).to_string(index=False))
-    print(backtest.waterfall(panel).to_string(index=False))
-
-    h = Path(args.history)
-    if (h / "kalshi_settlements.csv").exists():
-        read = lambda p: pd.read_csv(p, parse_dates=["date"]).assign(date=lambda x: x["date"].dt.date)  # noqa: E731
-        diffs = basis.settlement_differences(read(h / "kalshi_settlements.csv"), read(h / "deribit_delivery.csv"))
-        print(basis.buffer_summary(diffs))
+    results = {"settlement": settlement_study(Path(args.history)), "by_settle": {}}
+    for settle in args.settle:
+        panel = load_panels(Path(args.panels) / settle)
+        if panel.empty:
+            print(f"no panels for {settle}")
+            continue
+        results["by_settle"][settle] = analyze(panel, costs)
+        s = results["by_settle"][settle]["summary"]
+        print(f"{settle}: {s['trades_after_all_costs']} trades, ${s['profit_after_all_costs_usd']:,.0f}, "
+              f"{s['mornings_with_trade']}/{s['mornings']} mornings")
+    write_results(results, Path(args.out))
+    print(f"results written to {args.out}")
     return 0
 
 
