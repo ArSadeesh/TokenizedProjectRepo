@@ -19,6 +19,8 @@ def main() -> int:
     ap.add_argument("--history", default=str(DATA_DIR / "history"))
     ap.add_argument("--out", default=str(RESULTS_DIR))
     ap.add_argument("--settle", nargs="+", choices=SETTLES, default=["btc"])
+    ap.add_argument("--mornings", type=int, default=None,
+                    help="mornings recorded, including empty ones (default: mornings with a panel)")
     args = ap.parse_args()
     costs = CostParams()
 
@@ -28,10 +30,11 @@ def main() -> int:
         if panel.empty:
             print(f"no panels for {settle}")
             continue
-        results["by_settle"][settle] = analyze(panel, costs)
+        results["by_settle"][settle] = analyze(panel, costs, args.mornings)
         s = results["by_settle"][settle]["summary"]
         print(f"{settle}: {s['trades_after_all_costs']} trades, ${s['profit_after_all_costs_usd']:,.0f}, "
-              f"{s['mornings_with_trade']}/{s['mornings']} mornings")
+              f"{s['mornings_with_trade']}/{s['mornings']} mornings "
+              f"(95% CI {s['wilson_95_low']:.0%} to {s['wilson_95_high']:.0%})")
     write_results(results, Path(args.out))
     print(f"results written to {args.out}")
     return 0

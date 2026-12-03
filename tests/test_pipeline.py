@@ -42,9 +42,9 @@ def test_scripts_end_to_end(tmp_path, mornings):
     assert len(list((panels / "usdc").glob("*.parquet"))) == 2
 
     _run("run_analysis.py", "--panels", str(panels), "--history", str(history),
-         "--out", str(results))
+         "--out", str(results), "--mornings", "3")
     summary = json.loads((results / "summary.json").read_text())
-    assert summary["btc"]["mornings"] == 2
+    assert summary["btc"]["mornings"] == 3
     assert summary["btc"]["mornings_with_trade"] == 1
     assert summary["settlement"]["days"] == 213
     for f in ("table2_outside_share.csv", "figure2_waterfall.csv", "figure3_longshot.csv",

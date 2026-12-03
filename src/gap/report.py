@@ -10,6 +10,7 @@ import pandas as pd
 
 from . import backtest, basis, figures, leadlag, longshot
 from .config import DEFAULT_COSTS, CostParams
+from .stats import wilson_ci
 
 
 def load_panels(folder: Path) -> pd.DataFrame:
@@ -40,6 +41,7 @@ def analyze(panel: pd.DataFrame, costs: CostParams = DEFAULT_COSTS, mornings_rec
 
     n = mornings_recorded if mornings_recorded is not None else int(panel["day"].nunique())
     k = int(trades["day"].nunique()) if len(trades) else 0
+    lo, hi = wilson_ci(k, n)
     ls = out["longshot"].set_index("bucket")
     outside = out["outside"].set_index("bucket")
     sig = lambda c: int((granger[granger["cause"] == c]["p_value"] < 0.05).sum())  # noqa: E731
@@ -50,6 +52,7 @@ def analyze(panel: pd.DataFrame, costs: CostParams = DEFAULT_COSTS, mornings_rec
         "profit_per_morning_cents": round(100 * float(trades["net"].sum()) / n, 1) if n and len(trades) else 0.0,
         "mornings_with_trade": k,
         "share_mornings_with_trade": round(k / n, 3) if n else float("nan"),
+        "wilson_95_low": round(lo, 3), "wilson_95_high": round(hi, 3),
         "outside_share_longshots": round(float(outside.loc[backtest.BUCKETS[0], "share_outside"]), 4),
         "longshot_gap_1_5c": float(ls.loc["1-5¢", "gap_c"]),
         "longshot_ci_1_5c": [float(ls.loc["1-5¢", "ci_low_c"]), float(ls.loc["1-5¢", "ci_high_c"])],
