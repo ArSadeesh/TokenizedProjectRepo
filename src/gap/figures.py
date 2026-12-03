@@ -49,8 +49,15 @@ def longshot(prem: pd.DataFrame, path: Path) -> None:
     colors = [BLUE if b in ends else GREY for b in prem["bucket"]]
     ax.bar(range(len(prem)), prem["gap_c"], color=colors)
     ax.errorbar(range(len(prem)), prem["gap_c"], yerr=1.96 * prem["se_c"], fmt="none", ecolor="black", lw=1)
+    half = (1.96 * prem["se_c"]).fillna(0).to_numpy()
+    pad = 0.04 * max(float(prem["gap_c"].abs().max()), 0.5)
     for i, v in enumerate(prem["gap_c"]):
-        ax.text(i, v, f"{v:+.1f}¢", ha="center", va="bottom" if v >= 0 else "top", fontweight="bold")
+        if pd.isna(v):
+            continue
+        label = "0.0¢" if abs(v) < 0.05 else f"{v:+.1f}¢".replace("-", "\u2212")
+        y = v + half[i] + pad if v >= 0 else v - half[i] - pad
+        ax.text(i, y, label, ha="center", va="bottom" if v >= 0 else "top", fontweight="bold")
+    ax.margins(y=0.15)
     ax.axhline(0, color="#999999", lw=1)
     ax.set_xticks(range(len(prem)), prem["bucket"])
     ax.set_xlabel("Kalshi YES price")
