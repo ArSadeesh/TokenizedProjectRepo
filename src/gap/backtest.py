@@ -84,7 +84,7 @@ def evaluate(panel: pd.DataFrame, stage: str, costs: CostParams = DEFAULT_COSTS,
             index = panel.loc[ok, "index"].to_numpy(dtype=float)
             f1 = _deribit_leg_fee_vec(d["leg1"], amount, index, costs)
             f2 = _deribit_leg_fee_vec(d["leg2"], amount, index, costs)
-            deribit = f1 + f2
+            deribit = np.maximum(f1, f2) if costs.deribit_combo_discount else f1 + f2
             fees = _kalshi_fee_vec(d["kprice"], contracts, costs.kalshi_taker_rate) + deribit
         funding = np.zeros_like(gross)
         if stage == "funding":

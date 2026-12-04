@@ -2,6 +2,7 @@ import numpy as np
 import pytest
 
 from gap import backtest
+from gap.config import CostParams
 
 
 def test_planted_trade_survives_every_cost(panel, mornings):
@@ -27,6 +28,12 @@ def test_waterfall_has_every_stage_and_fees_bite(panel):
     assert wf["stage"].tolist() == backtest.STAGES
     assert wf["chances"].iloc[0] > wf["chances"].iloc[-1] >= 1
     assert wf["profit_usd"].iloc[-1] <= wf["profit_usd"].iloc[0]
+
+
+def test_combo_discount_never_lowers_profit(panel):
+    plain = backtest.evaluate(panel, "fees")
+    combo = backtest.evaluate(panel, "fees", CostParams(deribit_combo_discount=True))
+    assert combo["net"].sum() >= plain["net"].sum()
 
 
 def test_strikes_near_the_index_are_skipped(panel):

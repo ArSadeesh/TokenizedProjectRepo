@@ -2,6 +2,7 @@
 """Every table and figure in the report, from data/panel and data/history.
 
     python scripts/run_analysis.py
+    python scripts/run_analysis.py --combo    # with Deribit's combo fee discount
     python scripts/run_analysis.py --settle btc usdc
 
 Writes results/ (see README for which file backs which table)."""
@@ -19,10 +20,11 @@ def main() -> int:
     ap.add_argument("--history", default=str(DATA_DIR / "history"))
     ap.add_argument("--out", default=str(RESULTS_DIR))
     ap.add_argument("--settle", nargs="+", choices=SETTLES, default=["btc"])
+    ap.add_argument("--combo", action="store_true", help="waive the cheaper Deribit leg (combo orders)")
     ap.add_argument("--mornings", type=int, default=None,
                     help="mornings recorded, including empty ones (default: mornings with a panel)")
     args = ap.parse_args()
-    costs = CostParams()
+    costs = CostParams(deribit_combo_discount=args.combo)
 
     results = {"settlement": settlement_study(Path(args.history)), "by_settle": {}}
     for settle in args.settle:

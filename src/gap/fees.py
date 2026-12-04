@@ -28,10 +28,10 @@ def deribit_option_fee(price_usd: float, amount_btc: float, index: float,
 
 def spread_fee(price_long_usd: float, price_short_usd: float, amount_btc: float, index: float,
                costs: CostParams = DEFAULT_COSTS) -> float:
-    """Both legs of a call spread."""
+    """Both legs of a call spread. Deribit's combo orders waive the cheaper leg."""
     f1 = deribit_option_fee(price_long_usd, amount_btc, index, costs)
     f2 = deribit_option_fee(price_short_usd, amount_btc, index, costs)
-    return f1 + f2
+    return max(f1, f2) if costs.deribit_combo_discount else f1 + f2
 
 
 def funding_cost(capital_usd: float, seconds: float, costs: CostParams = DEFAULT_COSTS) -> float:

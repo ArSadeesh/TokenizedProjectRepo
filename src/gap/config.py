@@ -32,6 +32,7 @@ class CostParams:
     kalshi_taker_rate: float = 0.07        # fee = rate x C x P x (1 - P)
     deribit_rate_btc: float = 0.0003       # per option, in BTC per 1 BTC
     deribit_cap: float = 0.125             # fee capped at 12.5% of option price
+    deribit_combo_discount: bool = False   # combo orders waive the cheaper leg
     deribit_lot_btc: float = 0.1           # smallest Deribit option size
     annual_rate: float = 0.04              # cost of money tied up until 8am
     buffer_usd: float = 330.0              # settlement buffer (Section 2.1)
