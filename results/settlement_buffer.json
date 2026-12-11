@@ -1,0 +1,10 @@
+{
+  "days": 213,
+  "sd": 170.1,
+  "abs_quantile": 330.7,
+  "coverage": 0.95,
+  "buffer_usd": 330.0,
+  "share_over_buffer": 0.0516,
+  "calm_day_median_abs_diff": 64.9,
+  "diff_per_dollar_of_move": 0.506
+}

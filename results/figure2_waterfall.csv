@@ -1,0 +1,5 @@
+stage,label,chances,removed,profit_usd,mornings
+bidask,Real bid and ask,187,,259.12,43
+fees,Fees,71,116.0,97.94,35
+buffer,Settlement buffer,9,62.0,14.05,9
+funding,"Funding, collateral",9,0.0,14.05,9

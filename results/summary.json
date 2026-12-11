@@ -1,0 +1,56 @@
+{
+  "settlement": {
+    "days": 213,
+    "sd": 170.1,
+    "abs_quantile": 330.7,
+    "coverage": 0.95,
+    "buffer_usd": 330.0,
+    "share_over_buffer": 0.0516,
+    "calm_day_median_abs_diff": 64.9,
+    "diff_per_dollar_of_move": 0.506
+  },
+  "btc": {
+    "mornings": 43,
+    "trades_after_all_costs": 9,
+    "profit_after_all_costs_usd": 14.05,
+    "profit_per_morning_cents": 32.7,
+    "mornings_with_trade": 9,
+    "share_mornings_with_trade": 0.209,
+    "wilson_95_low": 0.114,
+    "wilson_95_high": 0.352,
+    "outside_share_longshots": 0.1434,
+    "longshot_gap_1_5c": 0.914,
+    "longshot_ci_1_5c": [
+      0.631,
+      1.198
+    ],
+    "longshot_gap_95_99c": -0.886,
+    "kalshi_lag_behind_bitcoin_s": 3,
+    "kalshi_lag_behind_deribit_s": 3,
+    "granger_bitcoin_to_kalshi_mornings": 43,
+    "granger_kalshi_to_bitcoin_mornings": 3,
+    "info_share_kalshi": 0.087
+  },
+  "usdc": {
+    "mornings": 43,
+    "trades_after_all_costs": 5,
+    "profit_after_all_costs_usd": 8.12,
+    "profit_per_morning_cents": 18.9,
+    "mornings_with_trade": 5,
+    "share_mornings_with_trade": 0.116,
+    "wilson_95_low": 0.051,
+    "wilson_95_high": 0.245,
+    "outside_share_longshots": 0.1376,
+    "longshot_gap_1_5c": 0.779,
+    "longshot_ci_1_5c": [
+      0.488,
+      1.069
+    ],
+    "longshot_gap_95_99c": -0.733,
+    "kalshi_lag_behind_bitcoin_s": 3,
+    "kalshi_lag_behind_deribit_s": 3,
+    "granger_bitcoin_to_kalshi_mornings": 43,
+    "granger_kalshi_to_bitcoin_mornings": 3,
+    "info_share_kalshi": 0.087
+  }
+}
