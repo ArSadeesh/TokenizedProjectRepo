@@ -76,6 +76,26 @@ def settlement_study(history_dir: Path) -> dict | None:
     return basis.buffer_summary(diffs)
 
 
+def compare_settles(btc: dict, usdc: dict) -> pd.DataFrame:
+    """Table 4: the same tests with Bitcoin-settled and USDC-settled options."""
+    rows = [
+        ("Kalshi outside the range, long shots", "outside_share_longshots", lambda v: f"{100 * v:.1f}%"),
+        ("Profit left after every cost", "profit_after_all_costs_usd", lambda v: f"${v:,.0f}"),
+        ("Mornings with a trade", "mornings_with_trade", None),
+        ("Long-shot gap at 1 to 5¢", "longshot_gap_1_5c", lambda v: f"{v:+.1f}¢"),
+        ("Kalshi's lag behind the options", "kalshi_lag_behind_deribit_s", lambda v: f"about {v} seconds"),
+    ]
+    out = []
+    for label, key, fmt in rows:
+        if key == "mornings_with_trade":
+            b = f"at most {btc[key]} of {btc['mornings']}"
+            u = f"at most {usdc[key]} of {usdc['mornings']}"
+        else:
+            b, u = fmt(btc[key]), fmt(usdc[key])
+        out.append({"": label, "Bitcoin-settled options": b, "USDC-settled options": u})
+    return pd.DataFrame(out)
+
+
 def _jsonable(x):
     if isinstance(x, dict):
         return {k: _jsonable(v) for k, v in x.items()}
@@ -106,4 +126,6 @@ def write_results(results: dict, out_dir: Path, draw: bool = True) -> None:
             figures.waterfall(r["waterfall"], out / "figure2_waterfall.png")
             figures.longshot(r["longshot"], out / "figure3_longshot.png")
         summary[settle] = r["summary"]
+    if "table4" in results:
+        results["table4"].to_csv(out / "table4_usdc_comparison.csv", index=False)
     (out / "summary.json").write_text(json.dumps(_jsonable(summary), indent=2))

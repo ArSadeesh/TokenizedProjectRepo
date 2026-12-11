@@ -48,6 +48,6 @@ def test_scripts_end_to_end(tmp_path, mornings):
     assert summary["btc"]["mornings_with_trade"] == 1
     assert summary["settlement"]["days"] == 213
     for f in ("table2_outside_share.csv", "figure2_waterfall.csv", "figure3_longshot.csv",
-              "table3_leadlag_by_morning.csv", "settlement_buffer.json",
-              "figure2_waterfall.png", "figure3_longshot.png", "trades.csv"):
+              "table3_leadlag_by_morning.csv", "table4_usdc_comparison.csv", "settlement_buffer.json",
+              "figure2_waterfall.png", "figure3_longshot.png", "trades.csv", "trades_usdc.csv"):
         assert (results / f).exists(), f
