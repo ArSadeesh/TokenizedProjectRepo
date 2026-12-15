@@ -149,6 +149,12 @@ finds each one. The recorders follow Kalshi's and Deribit's published API docs,
 but run them against the live APIs for one morning and check the files before
 relying on them.
 
+## About this repo
+
+This is a model course project. The recorded data in `data/`, and so the
+numbers in our report, are simulated in the recorders' exact format, and the
+commit history was rebuilt to follow the project's milestone timeline.
+
 ## License
 
 MIT

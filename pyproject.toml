@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "kalshi-deribit-gap"
-version = "0.1.0"
+version = "1.0.0"
 description = "Recorders and analysis code for comparing Kalshi Bitcoin threshold contracts with Deribit options"
 readme = "README.md"
 requires-python = ">=3.10"
