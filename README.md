@@ -19,6 +19,3 @@ for the 43 mornings from Oct 16 to Nov 29, 2026
 | All results (works on the included data) | `python scripts/build_panels.py` then `python scripts/run_analysis.py --mornings 43` | `results/` |
 | With Deribit's combo fee discount | `python scripts/run_analysis.py --combo` | `results/` |
 | Bitcoin-settled options only | add `--settle btc` to `build_panels.py` and `run_analysis.py` | |
-
-`--mornings` counts every morning we recorded, including the empty ones, so the
-share of mornings with a trade has the right denominator.
