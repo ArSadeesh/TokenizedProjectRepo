@@ -1,7 +1,7 @@
-# Is the Gap Arbitrage? Kalshi Bitcoin Contracts vs. Deribit Options
+# Kalshi Bitcoin Contracts vs. Deribit Options
 
 Code for our course project by Sakthi, Arnav and Vedant. We compare Kalshi's
-Bitcoin contracts ("will Bitcoin be above $K at 8am UTC?", series KXBTCD) with
+Bitcoin contracts ("will Bitcoin be above $K at 8am UTC?") with
 Deribit Bitcoin options that expire at the same minute. Call spreads on Deribit
 give a ceiling and a floor for each Kalshi price. We then test whether the gaps
 between the two markets are arbitrage, a risk premium or a forecasting signal.
